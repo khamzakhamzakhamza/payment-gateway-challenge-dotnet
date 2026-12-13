@@ -1,26 +1,34 @@
 ﻿using Microsoft.AspNetCore.Mvc;
-
+using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
-using PaymentGateway.Api.Services;
+using PaymentGateway.Core;
 
 namespace PaymentGateway.Api.Controllers;
 
 [Route("api/[controller]")]
 [ApiController]
-public class PaymentsController : Controller
+public class PaymentsController(IPaymentService paymentService) : Controller
 {
-    private readonly PaymentsRepository _paymentsRepository;
-
-    public PaymentsController(PaymentsRepository paymentsRepository)
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<PostPaymentResponse?>> GetPaymentAsync(
+        Guid id, 
+        CancellationToken cancellationToken)
     {
-        _paymentsRepository = paymentsRepository;
+        var payment = await paymentService.GetPayment(id, cancellationToken);
+        return payment is not null 
+            ? new OkObjectResult(payment.ToGetPaymentResponse()) 
+            : new NotFoundResult();
     }
 
-    [HttpGet("{id:guid}")]
-    public async Task<ActionResult<PostPaymentResponse?>> GetPaymentAsync(Guid id)
+    [HttpPost]
+    public async Task<ActionResult<PostPaymentResponse?>> PostPaymentAsync(
+        PostPaymentRequest request,
+        CancellationToken cancellationToken)
     {
-        var payment = _paymentsRepository.Get(id);
+        var payment = request.ToPayment();
 
-        return new OkObjectResult(payment);
+        await paymentService.CreatePayment(payment, cancellationToken);
+
+        return new OkObjectResult(payment.ToPostPaymentResponse());
     }
 }

@@ -1,11 +1,40 @@
-﻿namespace PaymentGateway.Api.Models.Requests;
+﻿using System.ComponentModel.DataAnnotations;
 
-public class PostPaymentRequest
+using PaymentGateway.Api.Validation;
+
+namespace PaymentGateway.Api.Models.Requests;
+
+public record PostPaymentRequest : IValidatableObject
 {
-    public int CardNumberLastFour { get; set; }
+    [StringLength(19, MinimumLength = 14)]
+    [RegularExpression(@"^\d+$")]
+    public required string CardNumber { get; set; }
+    [Range(1, 12)]
     public int ExpiryMonth { get; set; }
     public int ExpiryYear { get; set; }
-    public string Currency { get; set; }
+    [StringLength(3, MinimumLength = 3)]
+    [SupportedCurrency]
+    public required string Currency { get; set; }
+    [Range(1, int.MaxValue)]
     public int Amount { get; set; }
-    public int Cvv { get; set; }
+    [StringLength(4, MinimumLength = 3)]
+    [RegularExpression(@"^\d+$")]
+    public required string Cvv { get; set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        var timeProvider = validationContext.GetService(typeof(TimeProvider)) is TimeProvider provider 
+            ? provider 
+            : TimeProvider.System;
+
+        var now = timeProvider.GetUtcNow();
+
+        if (ExpiryYear < now.Year ||
+            (ExpiryYear == now.Year && ExpiryMonth < now.Month))
+        {
+            yield return new ValidationResult(
+                "Expiry month and year must be in the future.",
+                [ nameof(ExpiryMonth), nameof(ExpiryYear) ]);
+        }
+    }
 }
