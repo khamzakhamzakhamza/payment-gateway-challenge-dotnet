@@ -4,6 +4,7 @@ namespace PaymentGateway.Infrastructure.Database.Models;
 
 internal record AuditRecord
 {
+    public required Guid CorrelationId { get; init; }
     public required Guid PaymentId { get; init; } 
     public required string EventType { get; init; }
     public required PaymentStatus Status { get; init; }

@@ -10,7 +10,7 @@ namespace PaymentGateway.Api.Controllers;
 public class PaymentsController(IPaymentService paymentService) : Controller
 {
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<PostPaymentResponse?>> GetPaymentAsync(
+    public async Task<ActionResult<GetPaymentResponse?>> GetPaymentAsync(
         Guid id, 
         CancellationToken cancellationToken)
     {

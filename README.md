@@ -64,36 +64,27 @@ The second requirement for the payment gateway is to allow a merchant to retriev
 
 ## Solution
 
-### Constraints
-
-- Invalid requests should be rejected before calling the bank
-- There should be resilience around bank integration
-- Payments should be idempotent
-- Each payment attempt should have a stable identifier so it is individually observable
-- The solution should prioritize consistency. A payment should be treated as a single transaction and only be retrievable once its outcome has been fully determined
-- The solution should record enough detail at each stage of processing to make production investigation possible
-- Sensitive card data should not be stored or logged
+This solution implements a simple payment gateway API that allows a merchant to:
+- process a card payment
+- retrieve a previously processed payment by id
+The application is structured into separate layers:
+- `PaymentGateway.Api` for HTTP endpoints and request/response models
+- `PaymentGateway.Core` for application orchestration
+- `PaymentGateway.Infrastructure` for bank and persistence concerns
+- `PaymentGateway.Domain` for domain models
 
 ### Assumptions
 
 - Payment outcomes and internal audit records are persisted together as a single transaction, while any external audit or reporting integration happens asynchronously and must not affect the API response
-- Logs are written locally and then exported to the external log management system
-- The solution is deployed as a containerized application
 - A card is treated as valid until the end of its expiry month
-- Card expiry date is provided in UTC
-- Currency provided in exact ISO format capitalised
-- Amount should be none-negative and greater than zero
-- CVV should also not be stored or printed
-- In the real serivce we would also add healthcheck on the BAnk http integration to alert us when the service is down
-- Standart dotnet Pollyresilience would be enough for Bank service and wont cause issues (3 retries; Ciruit Breaker if Faliure Ration at 10%).
+- Currency is expected in uppercase ISO format
+- Standard .NET Polly resilience should be sufficient for the bank service and should not cause issues (3 retries; circuit breaker opens at a 10% failure ratio)
 
 ### Decisions
 
-- The solution favors consistency over availability because incorrect or duplicated payments are catastrophic
-- The payment lifecycle is modeled with explicit states so that valid transitions are clear and enforceable. This reduces the risk of contradictory or invalid payment outcomes being recorded
 - A simple single-service design was chosen to keep the solution focused, understandable, and proportionate to the scope of the challenge
-- Idempotency is enforced before the bank call to prevent double billing. By reserving or identifying the payment attempt first, only one request is allowed to perform the bank call while others wait and then reuse the resulting outcome
 - The solution intentionally avoids unnecessary infrastructure or distributed patterns beyond what is needed for the challenge scope
+- A strong emphasis is placed on observability, making each call individually traceable through every state change and persisting it in storage with a unique correlation id
 
 ### Design
 
@@ -102,26 +93,16 @@ The second requirement for the payment gateway is to allow a merchant to retriev
 ```mermaid
 graph LR;
     A[POST /payments] --> B[Validate Request];
-    B -->|Invalid| C[Return Rejected];
-    B -->|Valid| D[Check Idempotency];
-
-    D -->|Duplicate| E[Load Existing Payment Attempt];
-    D -->|New Request| F[Create Pending Payment Attempt];
-
-    E -->|Pending| G[Wait and Re-read];
-    G --> E;
-    E -->|Final State| H[Return Existing Result];
-
-    F --> I[Call Acquiring Bank];
-    I -->|Authorized| J[Set Status Authorized];
-    I -->|Declined| K[Set Status Declined];
-    I -->|Error or Timeout| L[Set Status Bank Error];
-
-    J --> M[(Persist Payment Attempt and Audit Entry)];
-    K --> M;
-    L --> M;
-
-    M --> N[Return Payment Response or 5xx Error];
+    B -->|Invalid| C[Return 400 Bad Request];
+    B -->|Valid| D[Map Request To Payment Aggregate];
+    D --> E[Call Payment Service];
+    E --> F[Call Acquiring Bank];
+    F -->|Authorized| G[Set Status Authorized];
+    F -->|Declined| H[Set Status Declined];
+    F -->|Error or Timeout| I[Return 5xx Error];
+    G --> J[(Persist Payment and Audit Record)];
+    H --> J;
+    J --> K[Return Payment Response];
 ```
 
 #### Retrieve Payment Endpoint Design
@@ -130,11 +111,62 @@ graph LR;
 graph LR;
     A[GET /payments by id] --> B[Validate Id];
     B -->|Invalid| C[Return Bad Request];
-    B -->|Valid| D[(Load Payment From Database)];
+    B -->|Valid| D[Call Payment Service];
+    D --> E[(Load Payment From Database)];
+    E -->|Not Found| F[Return Not Found];
+    E -->|Found| G[Map Payment To Response];
+    G --> H[Return Payment Details];
+```
+## Running the Solution
 
-    D -->|Not Found| E[Return Not Found];
-    D -->|Pending or Bank Error| E;
-    D -->|Authorized or Declined| F[Map Stored Payment To Response];
+The API is containerized and can run fully in Docker
 
-    F --> G[Return Payment Details];
+```powershell
+docker-compose up
+```
+
+## API
+
+### Process payment
+```http
+POST /api/payments
+```
+Example request:
+```json
+{
+  "cardNumber": "2222405343248877",
+  "expiryMonth": 12,
+  "expiryYear": 2027,
+  "currency": "GBP",
+  "amount": 100,
+  "cvv": "123"
+}
+```
+Example successful response:
+```json
+{
+  "id": "69561d2f-db86-487b-9e07-d13a99c7dfff",
+  "status": "Authorized",
+  "cardNumberLastFour": "8877",
+  "expiryMonth": 12,
+  "expiryYear": 2027,
+  "currency": "GBP",
+  "amount": 100
+}
+```
+### Retrieve payment
+```http
+GET /api/payments/{id}
+```
+Example response:
+```json
+{
+  "id": "69561d2f-db86-487b-9e07-d13a99c7dfff",
+  "status": "Authorized",
+  "cardNumberLastFour": "8877",
+  "expiryMonth": 12,
+  "expiryYear": 2027,
+  "currency": "GBP",
+  "amount": 100
+}
 ```

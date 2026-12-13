@@ -10,14 +10,14 @@ internal class PaymentRepository : IPaymentRepository
     private readonly ConcurrentDictionary<Guid, Payment> _paymentStorage = [];
     private readonly ConcurrentBag<AuditRecord> _auditStorage = [];
 
-    public void AddAndAudit(PaymentAggregate payment)
+    public void AddAndAudit(Payment payment, AuditRecord auditRecord)
     {
         if (!_paymentStorage.TryAdd(payment.Id, payment))
         {
             throw new InvalidOperationException($"Payment with id '{payment.Id}' already exists.");
         }
         
-        _auditStorage.Add(payment.ToAuditRecord());
+        _auditStorage.Add(auditRecord);
     }
 
     public Payment? Get(Guid paymentId) => _paymentStorage.GetValueOrDefault(paymentId);

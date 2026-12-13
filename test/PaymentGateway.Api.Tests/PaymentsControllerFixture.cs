@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using NSubstitute;
+using NSubstitute.ClearExtensions;
 
 using PaymentGateway.Api.Controllers;
 using PaymentGateway.Core;
@@ -37,8 +38,8 @@ public sealed class PaymentsControllerFixture : IDisposable
 
     public void ResetMocks()
     {
-        BankService.ClearReceivedCalls();
-        DatabaseService.ClearReceivedCalls();
+        BankService.ClearSubstitute(ClearOptions.All);
+        DatabaseService.ClearSubstitute(ClearOptions.All);
     }
 
     public void Dispose()

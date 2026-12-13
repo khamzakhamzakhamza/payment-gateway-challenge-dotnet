@@ -19,7 +19,7 @@ namespace PaymentGateway.Api.Tests;
 public class PaymentsControllerTests(PaymentsControllerFixture fixture) : IClassFixture<PaymentsControllerFixture>
 {
     private readonly Random _random = new();
-    private readonly JsonSerializerOptions jsonOptions = new(JsonSerializerDefaults.Web)
+    private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() }
     };
@@ -35,17 +35,19 @@ public class PaymentsControllerTests(PaymentsControllerFixture fixture) : IClass
             .Build();
 
         fixture.BankService
-            .When(x => x.MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>()))
-            .Do(call =>
+            .MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
             {
                 var payment = call.Arg<PaymentAggregate>();
                 payment.Status = PaymentStatus.Authorized;
                 payment.AuthorizationCode = Guid.NewGuid();
+                return Task.CompletedTask;
             });
 
         // Act
         var response = await fixture.Client.PostAsJsonAsync("/api/Payments", request);
-        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>(jsonOptions);
+        var tst = await response.Content.ReadAsStringAsync();
+        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>(_jsonOptions);
 
         // Assert
         AssertSuccessfulPaymentResponse(paymentResponse, request, PaymentStatus.Authorized);
@@ -62,20 +64,41 @@ public class PaymentsControllerTests(PaymentsControllerFixture fixture) : IClass
             .Build();
 
         fixture.BankService
-            .When(x => x.MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>()))
-            .Do(call =>
+            .MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
             {
                 var payment = call.Arg<PaymentAggregate>();
                 payment.Status = PaymentStatus.Declined;
                 payment.AuthorizationCode = null;
+                return Task.CompletedTask;
             });
 
         // Act
         var response = await fixture.Client.PostAsJsonAsync("/api/Payments", request);
-        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>(jsonOptions);
+        var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>(_jsonOptions);
 
         // Assert
         AssertSuccessfulPaymentResponse(paymentResponse, request, PaymentStatus.Declined);
+    }
+
+    [Fact]
+    public async Task PostPayment_WhenBankServiceThrows_DoesNotPersistPayment()
+    {
+        // Arrange
+        fixture.ResetMocks();
+        
+        var request = new PostPaymentRequestBuilder().Build();
+        fixture.BankService
+            .When(x => x.MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>()))
+            .Do(_ => throw new HttpRequestException("Bank unavailable"));
+        
+        // Act
+        var response = await fixture.Client.PostAsJsonAsync("/api/Payments", request);
+        
+        // Assert
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        await fixture.DatabaseService.DidNotReceive()
+            .PersistPayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -112,7 +135,7 @@ public class PaymentsControllerTests(PaymentsControllerFixture fixture) : IClass
         
         // Act
         var response = await fixture.Client.GetAsync($"/api/Payments/{payment.Id}");
-        var paymentResponse = await response.Content.ReadFromJsonAsync<GetPaymentResponse>(jsonOptions);
+        var paymentResponse = await response.Content.ReadFromJsonAsync<GetPaymentResponse>(_jsonOptions);
         
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
