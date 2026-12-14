@@ -1,11 +1,10 @@
-using PaymentGateway.Domain;
-using PaymentGateway.Infrastructure.Database.Models;
+using PaymentGateway.Core.Models;
 
 namespace PaymentGateway.Infrastructure.Database;
 
 internal interface IPaymentRepository
 {
-    void AddAndAudit(Payment payment, AuditRecord auditRecord);
+    void Add(Payment payment);
 
     Payment? Get(Guid paymentId);
 }

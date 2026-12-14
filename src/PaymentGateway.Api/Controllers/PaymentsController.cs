@@ -15,6 +15,7 @@ public class PaymentsController(IPaymentService paymentService) : Controller
         CancellationToken cancellationToken)
     {
         var payment = await paymentService.GetPayment(id, cancellationToken);
+        
         return payment is not null 
             ? new OkObjectResult(payment.ToGetPaymentResponse()) 
             : new NotFoundResult();

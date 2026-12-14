@@ -1,51 +1,79 @@
 using Microsoft.Extensions.Logging;
 
-using PaymentGateway.Domain;
+using PaymentGateway.Core.Models;
 
 namespace PaymentGateway.Core;
 
 internal sealed class PaymentService(
     IBankService bankService, 
     IDatabaseService databaseServices, 
-    ILogger<PaymentService> logger,
-    IContext context) : IPaymentService
+    ILogger<PaymentService> logger) : IPaymentService
 {
     public async Task CreatePayment(PaymentAggregate payment, CancellationToken cancellationToken)
     {
-        logger.LogInformation(
-            "{CorrelationId} - Creating payment {Payment}",
-            context.CorrelationId,
-            payment);
+        var correlationId = Guid.NewGuid();
 
-        await bankService.MakePayment(payment, cancellationToken);
+        try 
+        {
+            logger.LogInformation(
+                "{CorrelationId} - Creating payment {Payment}",
+                correlationId,
+                payment);
 
-        logger.LogInformation(
-            "{CorrelationId} - Bank call completed for payment {Payment}",
-            context.CorrelationId,
-            payment);
+            await bankService.MakePayment(payment, cancellationToken);
 
-        await databaseServices.PersistPayment(payment, CancellationToken.None);
+            logger.LogInformation(
+                "{CorrelationId} - Bank call completed for payment {Payment}",
+                correlationId,
+                payment);
 
-        logger.LogInformation(
-            "{CorrelationId} - Payment persisted successfully {Payment}",
-            context.CorrelationId,
-            payment);
+            await databaseServices.PersistPayment(payment, CancellationToken.None);
+
+            logger.LogInformation(
+                "{CorrelationId} - Payment persisted successfully {Payment}",
+                correlationId,
+                payment);
+        } 
+        catch(Exception ex)
+        {
+            logger.LogError(
+                "{CorrelationId} - Payment faild {Payment}, {ErrorMessage}",
+                correlationId,
+                payment,
+                ex.Message);
+
+            throw;
+        }
     }
 
     public async Task<Payment?> GetPayment(Guid paymentId, CancellationToken cancellationToken)
     {
-        logger.LogInformation(
-            "{CorrelationId} - Retrieving payment {PaymentId}",
-            context.CorrelationId,
-            paymentId);
+        var correlationId = Guid.NewGuid();
 
-        var payment = await databaseServices.RetrievePayment(paymentId, cancellationToken);
+        try {
+            logger.LogInformation(
+                "{CorrelationId} - Retrieving payment {PaymentId}",
+                correlationId,
+                paymentId);
 
-        logger.LogInformation(
-            "{CorrelationId} - Retrieved payment {Payment}",
-            context.CorrelationId,
-            payment);
+            var payment = await databaseServices.RetrievePayment(paymentId, cancellationToken);
 
-        return payment;
+            logger.LogInformation(
+                "{CorrelationId} - Retrieved payment {Payment}",
+                correlationId,
+                payment);
+
+            return payment;
+        }
+        catch(Exception ex)
+        {
+            logger.LogError(
+                "{CorrelationId} - Payment retrieval faild {PaymentId}, {ErrorMessage}",
+                correlationId,
+                paymentId,
+                ex.Message);
+
+            throw;
+        }
     }
 }

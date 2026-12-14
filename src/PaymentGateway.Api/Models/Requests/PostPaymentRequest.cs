@@ -7,7 +7,7 @@ namespace PaymentGateway.Api.Models.Requests;
 public record PostPaymentRequest : IValidatableObject
 {
     [StringLength(19, MinimumLength = 14)]
-    [RegularExpression(@"^\d+$")]
+    [RegularExpression(@"^\d+$", ErrorMessage = "Card number must contain digits only.")]
     public required string CardNumber { get; set; }
     [Range(1, 12)]
     public int ExpiryMonth { get; set; }
@@ -18,7 +18,7 @@ public record PostPaymentRequest : IValidatableObject
     [Range(1, int.MaxValue)]
     public int Amount { get; set; }
     [StringLength(4, MinimumLength = 3)]
-    [RegularExpression(@"^\d+$")]
+    [RegularExpression(@"^\d+$", ErrorMessage = "CVV number must contain digits only.")]
     public required string Cvv { get; set; }
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

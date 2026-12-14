@@ -1,4 +1,4 @@
-﻿using PaymentGateway.Domain.Enums;
+﻿using PaymentGateway.Core.Models.Enums;
 
 namespace PaymentGateway.Api.Models.Responses;
 

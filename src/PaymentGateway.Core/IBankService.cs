@@ -1,4 +1,4 @@
-using PaymentGateway.Domain;
+using PaymentGateway.Core.Models;
 
 namespace PaymentGateway.Core;
 

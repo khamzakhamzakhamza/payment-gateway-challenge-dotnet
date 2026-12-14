@@ -71,20 +71,22 @@ The application is structured into separate layers:
 - `PaymentGateway.Api` for HTTP endpoints and request/response models
 - `PaymentGateway.Core` for application orchestration
 - `PaymentGateway.Infrastructure` for bank and persistence concerns
-- `PaymentGateway.Domain` for domain models
 
 ### Assumptions
 
-- Payment outcomes and internal audit records are persisted together as a single transaction, while any external audit or reporting integration happens asynchronously and must not affect the API response
 - A card is treated as valid until the end of its expiry month
 - Currency is expected in uppercase ISO format
-- Standard .NET Polly resilience should be sufficient for the bank service and should not cause issues (3 retries; circuit breaker opens at a 10% failure ratio)
+- The following resilience settings are sufficient for the bank integration:
+  - Each bank call has a 10 second timeout, after which the request is treated as failed rather than being allowed to hang indefinitely
+  - A circuit breaker is applied to the bank integration so that if the bank starts failing often enough, the application temporarily stops sending requests to it instead of continuing to make failing calls
+  - The circuit breaker opens when failures exceed 10% of requests over a 30 second window, provided at least 10 requests were made, and once opened it remains open for 5 seconds before allowing traffic again
 
 ### Decisions
 
 - A simple single-service design was chosen to keep the solution focused, understandable, and proportionate to the scope of the challenge
 - The solution intentionally avoids unnecessary infrastructure or distributed patterns beyond what is needed for the challenge scope
 - A strong emphasis is placed on observability, making each call individually traceable through every state change and persisting it in storage with a unique correlation id
+- Idempotency was considered as part of the design, but it was not implemented because doing so would require introducing an explicit idempotency key or equivalent unique request identifier to the contract, which would extend the task beyond its stated requirements
 
 ### Design
 
@@ -100,7 +102,7 @@ graph LR;
     F -->|Authorized| G[Set Status Authorized];
     F -->|Declined| H[Set Status Declined];
     F -->|Error or Timeout| I[Return 5xx Error];
-    G --> J[(Persist Payment and Audit Record)];
+    G --> J[(Persist Payment)];
     H --> J;
     J --> K[Return Payment Response];
 ```

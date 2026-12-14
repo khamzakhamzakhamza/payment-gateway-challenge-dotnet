@@ -16,6 +16,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="PaymentGateway.Api.UnitTests" />
+    <InternalsVisibleTo Include="PaymentGateway.Api.Tests" />
   </ItemGroup>
 </Project>

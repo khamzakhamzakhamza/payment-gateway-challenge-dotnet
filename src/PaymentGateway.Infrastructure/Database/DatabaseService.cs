@@ -1,14 +1,13 @@
 using PaymentGateway.Core;
-using PaymentGateway.Domain;
-using PaymentGateway.Infrastructure.Database.Models;
+using PaymentGateway.Core.Models;
 
 namespace PaymentGateway.Infrastructure.Database;
 
-internal class DatabaseService(IPaymentRepository paymentRepository, IContext context) : IDatabaseService
+internal class DatabaseService(IPaymentRepository paymentRepository) : IDatabaseService
 {
     public Task PersistPayment(PaymentAggregate payment, CancellationToken cancellationToken)
     {
-        paymentRepository.AddAndAudit(payment, payment.ToAuditRecord(context.CorrelationId));
+        paymentRepository.Add(payment);
         return Task.CompletedTask;
     }
 
