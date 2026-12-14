@@ -7,7 +7,7 @@ internal class DatabaseService(IPaymentRepository paymentRepository) : IDatabase
 {
     public Task PersistPayment(PaymentAggregate payment, CancellationToken cancellationToken)
     {
-        paymentRepository.Add(payment);
+        paymentRepository.Add(payment.ToPayment());
         return Task.CompletedTask;
     }
 

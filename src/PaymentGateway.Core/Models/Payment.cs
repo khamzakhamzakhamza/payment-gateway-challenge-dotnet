@@ -11,4 +11,6 @@ public record Payment
     public required int ExpiryYear { get; init; }
     public required string Currency { get; init; }
     public required int Amount { get; init; }
+
+    public Payment ToPayment() => new Payment(this);
 }

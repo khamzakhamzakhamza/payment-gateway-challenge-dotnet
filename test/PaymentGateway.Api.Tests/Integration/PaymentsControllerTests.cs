@@ -3,23 +3,21 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-using Microsoft.AspNetCore.Mvc;
-
 using NSubstitute;
 
 using PaymentGateway.Api.Models.Requests;
 using PaymentGateway.Api.Models.Responses;
 using PaymentGateway.Api.Tests.Shared;
 using PaymentGateway.Api.Validation;
-using PaymentGateway.Core.Models;
+using PaymentGateway.Core.Exceptions;
 using PaymentGateway.Core.Models.Enums;
-using PaymentGateway.Tests.Shared;
+using PaymentGateway.Infrastructure.Bank.Models.Requests;
+using PaymentGateway.Infrastructure.Bank.Models.Responses;
 
 namespace PaymentGateway.Api.Tests.Integration;
 
 public class PaymentsControllerTests(PaymentsControllerFixture fixture) : IClassFixture<PaymentsControllerFixture>
 {
-    private readonly Random _random = new();
     private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() }
@@ -35,22 +33,17 @@ public class PaymentsControllerTests(PaymentsControllerFixture fixture) : IClass
             .SetCardNumber("2222405343248877")
             .Build();
 
-        fixture.BankService
-            .MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                var payment = call.Arg<PaymentAggregate>();
-                payment.Status = PaymentStatus.Authorized;
-                payment.AuthorizationCode = Guid.NewGuid();
-                return Task.CompletedTask;
-            });
+        fixture.BankClient
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new BankPaymentResponse { Authorized = true });
 
         // Act
         var response = await fixture.Client.PostAsJsonAsync("/api/Payments", request);
-        var tst = await response.Content.ReadAsStringAsync();
         var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>(_jsonOptions);
 
         // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal($"/api/Payments/{paymentResponse!.Id}", response.Headers.Location?.AbsolutePath);
         AssertSuccessfulPaymentResponse(paymentResponse, request, PaymentStatus.Authorized);
     }
 
@@ -64,42 +57,130 @@ public class PaymentsControllerTests(PaymentsControllerFixture fixture) : IClass
             .SetCardNumber("2222405343248878")
             .Build();
 
-        fixture.BankService
-            .MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                var payment = call.Arg<PaymentAggregate>();
-                payment.Status = PaymentStatus.Declined;
-                payment.AuthorizationCode = null;
-                return Task.CompletedTask;
-            });
+        fixture.BankClient
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new BankPaymentResponse { Authorized = false });
 
         // Act
         var response = await fixture.Client.PostAsJsonAsync("/api/Payments", request);
         var paymentResponse = await response.Content.ReadFromJsonAsync<PostPaymentResponse>(_jsonOptions);
 
         // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         AssertSuccessfulPaymentResponse(paymentResponse, request, PaymentStatus.Declined);
     }
 
     [Fact]
-    public async Task PostPayment_WhenBankServiceThrows_DoesNotPersistPayment()
+    public async Task PostPayment_SendsMappedRequestToBank()
     {
         // Arrange
         fixture.ResetMocks();
-        
-        var request = new PostPaymentRequestBuilder().Build();
-        fixture.BankService
-            .When(x => x.MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>()))
-            .Do(_ => throw new HttpRequestException("Bank unavailable"));
-        
+
+        var request = new PostPaymentRequestBuilder()
+            .SetCardNumber("2222405343248877")
+            .SetExpiryMonth(12)
+            .SetExpiryYear(2030)
+            .SetCvv("123")
+            .Build();
+
+        fixture.BankClient
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new BankPaymentResponse { Authorized = true });
+
         // Act
-        var response = await fixture.Client.PostAsJsonAsync("/api/Payments", request);
-        
+        await fixture.Client.PostAsJsonAsync("/api/Payments", request);
+
+        // Assert
+        await fixture.BankClient.Received(1).PostPayment(
+            Arg.Is<BankPaymentRequest>(x => 
+                x.CardNumber == "2222405343248877" 
+                && x.ExpiryDate == "12/2030" 
+                && x.Cvv == "123"
+                && x.Currency == request.Currency
+                && x.Amount == request.Amount),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task PostPayment_ThenGetPayment_ReturnsThePersistedPayment()
+    {
+        // Arrange
+        fixture.ResetMocks();
+
+        var request = new PostPaymentRequestBuilder().Build();
+
+        fixture.BankClient
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new BankPaymentResponse { Authorized = true });
+
+        var postResponse = await fixture.Client.PostAsJsonAsync("/api/Payments", request);
+        var posted = await postResponse.Content.ReadFromJsonAsync<PostPaymentResponse>(_jsonOptions);
+
+        // Act
+        var getResponse = await fixture.Client.GetAsync($"/api/Payments/{posted!.Id}");
+        var retrieved = await getResponse.Content.ReadFromJsonAsync<GetPaymentResponse>(_jsonOptions);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+        Assert.NotNull(retrieved);
+        Assert.Equal(posted.Id, retrieved!.Id);
+        Assert.Equal(PaymentStatus.Authorized, retrieved.Status);
+        Assert.Equal(request.CardNumber[^4..], retrieved.CardNumberLastFour);
+        Assert.Equal(request.ExpiryMonth, retrieved.ExpiryMonth);
+        Assert.Equal(request.ExpiryYear, retrieved.ExpiryYear);
+        Assert.Equal(request.Currency, retrieved.Currency);
+        Assert.Equal(request.Amount, retrieved.Amount);
+    }
+
+    [Fact]
+    public async Task Returns503_WhenBankIsUnavailable()
+    {
+        // Arrange
+        fixture.ResetMocks();
+
+        fixture.BankClient
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
+            .Returns<BankPaymentResponse>(_ => throw new HttpRequestException("Bank unavailable"));
+
+        // Act
+        var response = await fixture.Client.PostAsJsonAsync("/api/Payments", new PostPaymentRequestBuilder().Build());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Returns503_WhenBankReturnsServerError()
+    {
+        // Arrange
+        fixture.ResetMocks();
+
+        fixture.BankClient
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
+            .Returns<BankPaymentResponse>(_ => throw new BankDependencyException("The bank returned 503."));
+
+        // Act
+        var response = await fixture.Client.PostAsJsonAsync("/api/Payments", new PostPaymentRequestBuilder().Build());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Returns500_WhenBankRejectsTheRequest()
+    {
+        // Arrange
+        fixture.ResetMocks();
+
+        fixture.BankClient
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
+            .Returns<BankPaymentResponse>(_ => throw new BankRejectedRequestException("The bank rejected the request with 400."));
+
+        // Act
+        var response = await fixture.Client.PostAsJsonAsync("/api/Payments", new PostPaymentRequestBuilder().Build());
+
         // Assert
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        await fixture.DatabaseService.DidNotReceive()
-            .PersistPayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -122,35 +203,35 @@ public class PaymentsControllerTests(PaymentsControllerFixture fixture) : IClass
         Assert.Equal(PaymentStatus.Rejected, problem!.Status);
         Assert.Contains(nameof(PostPaymentRequest.ExpiryMonth), problem!.Errors.Keys);
 
-        await fixture.BankService.DidNotReceive()
-            .MakePayment(Arg.Any<PaymentAggregate>(), Arg.Any<CancellationToken>());
+        await fixture.BankClient.DidNotReceive()
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>());
     }
     
-    [Fact]
-    public async Task RetrievesAPaymentSuccessfully()
+    [Theory]
+    [InlineData("""{"cardNumber":"2222405343248877","expiryYear":2030,"currency":"GBP","amount":100,"cvv":"123"}""")]
+    [InlineData("""{"cardNumber":"2222405343248877","expiryMonth":12,"currency":"GBP","amount":100,"cvv":"123"}""")]
+    [InlineData("""{"cardNumber":"2222405343248877","expiryMonth":12,"expiryYear":2030,"currency":"GBP","cvv":"123"}""")]
+    public async Task Returns400IfRequiredNumericFieldIsMissing(string json)
     {
         // Arrange
         fixture.ResetMocks();
+        using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
 
-        var payment = new PaymentAggregateBuilder().Build();
-        fixture.DatabaseService
-            .RetrievePayment(payment.Id, Arg.Any<CancellationToken>())
-            .Returns(payment);
-        
         // Act
-        var response = await fixture.Client.GetAsync($"/api/Payments/{payment.Id}");
-        var paymentResponse = await response.Content.ReadFromJsonAsync<GetPaymentResponse>(_jsonOptions);
-        
+        var response = await fixture.Client.PostAsync("/api/Payments", content);
+
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotNull(paymentResponse);
-        Assert.Equal(payment.Id, paymentResponse!.Id);
-        Assert.Equal(payment.Status, paymentResponse.Status);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await fixture.BankClient.DidNotReceive()
+            .PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task Returns404IfPaymentNotFound()
     {
+        // Arrange
+        fixture.ResetMocks();
+
         // Act
         var response = await fixture.Client.GetAsync($"/api/Payments/{Guid.NewGuid()}");
         

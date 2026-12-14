@@ -24,12 +24,12 @@ public class PostPaymentRequestExtensionsTests
         var result = request.ToPayment();
         
         // Assert
-        Assert.Equal(request.CardNumber, result.CardNumber);
+        Assert.Equal(request.CardNumber, result.CardNumber.Value);
         Assert.Equal("3456", result.CardNumberLastFour);
         Assert.Equal(request.ExpiryMonth, result.ExpiryMonth);
         Assert.Equal(request.ExpiryYear, result.ExpiryYear);
         Assert.Equal(request.Currency, result.Currency);
         Assert.Equal(request.Amount, result.Amount);
-        Assert.Equal(request.Cvv, result.Cvv);
+        Assert.Equal(request.Cvv, result.Cvv.Value);
     }
 }

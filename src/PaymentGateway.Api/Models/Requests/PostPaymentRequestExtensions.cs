@@ -9,12 +9,12 @@ internal static class PostPaymentRequestExtensions
     {
         Id = Guid.NewGuid(),
         Status = PaymentStatus.Pending,
-        CardNumber = request.CardNumber,
+        CardNumber = new Sensitive(request.CardNumber),
         ExpiryMonth = request.ExpiryMonth,
         CardNumberLastFour = request.CardNumber[^4..],
         ExpiryYear = request.ExpiryYear,
         Currency = request.Currency,
         Amount = request.Amount,
-        Cvv = request.Cvv
+        Cvv = new Sensitive(request.Cvv)
     };
 }

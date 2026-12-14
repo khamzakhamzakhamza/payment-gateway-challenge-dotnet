@@ -67,12 +67,12 @@ public class PaymentAggregateBuilder
     {
         Id = _id,
         Status = _status,
-        CardNumber = _cardNumber,
+        CardNumber = new Sensitive(_cardNumber),
         CardNumberLastFour = _cardNumberLastFour,
         ExpiryMonth = _expiryMonth,
         ExpiryYear = _expiryYear,
         Currency = _currency,
         Amount = _amount,
-        Cvv = _cvv
+        Cvv = new Sensitive(_cvv)
     };
 }

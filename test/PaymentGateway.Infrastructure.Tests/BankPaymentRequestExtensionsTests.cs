@@ -24,10 +24,10 @@ public class BankPaymentRequestExtensionsTests
         var result = payment.ToBankRequest();
 
         // Assert
-        Assert.Equal(payment.CardNumber, result.CardNumber);
+        Assert.Equal(payment.CardNumber.Value, result.CardNumber);
         Assert.Equal("04/2027", result.ExpiryDate);
         Assert.Equal(payment.Currency, result.Currency);
         Assert.Equal(payment.Amount, result.Amount);
-        Assert.Equal(payment.Cvv, result.Cvv);
+        Assert.Equal(payment.Cvv.Value, result.Cvv);
     }
 }

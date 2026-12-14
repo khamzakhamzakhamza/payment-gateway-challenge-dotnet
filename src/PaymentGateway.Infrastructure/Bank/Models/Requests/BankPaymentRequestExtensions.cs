@@ -6,10 +6,10 @@ internal static class BankPaymentExtensions
 {
     internal static BankPaymentRequest ToBankRequest(this PaymentAggregate payment) => new()
     {
-        CardNumber = payment.CardNumber,
+        CardNumber = payment.CardNumber.Value,
         ExpiryDate = $"{payment.ExpiryMonth:D2}/{payment.ExpiryYear}",
         Currency = payment.Currency,
         Amount = payment.Amount,
-        Cvv = payment.Cvv
+        Cvv = payment.Cvv.Value
     };
 }

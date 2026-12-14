@@ -31,6 +31,8 @@ public class PostPaymentRequestTests
     [InlineData("1234abcd567890")]
     [InlineData("1234-5678-9012-34")]
     [InlineData("cardnumber12345")]
+    [InlineData("2222405343248877\n")]
+    [InlineData("\u0662\u0662\u0662\u0662\u0664\u0660\u0665\u0663\u0664\u0663\u0662\u0664\u0668\u0668\u0667\u0667")] // Arabic-Indic digits
     public void Validate_WhenCardNumberIsInvalid_ReturnsValidationError(string cardNumber)
     {
         // Arrange
@@ -127,6 +129,8 @@ public class PostPaymentRequestTests
     [InlineData("12345")]
     [InlineData("12a")]
     [InlineData("abcd")]
+    [InlineData("123\n")]
+    [InlineData("\u0661\u0662\u0663")] // Arabic-Indic digits
     public void Validate_WhenCvvIsInvalid_ReturnsValidationError(string cvv)
     {
         var request = new PostPaymentRequestBuilder()

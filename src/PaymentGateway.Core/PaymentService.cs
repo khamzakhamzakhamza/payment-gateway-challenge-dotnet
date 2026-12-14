@@ -37,10 +37,10 @@ internal sealed class PaymentService(
         catch(Exception ex)
         {
             logger.LogError(
-                "{CorrelationId} - Payment faild {Payment}, {ErrorMessage}",
+                ex,
+                "{CorrelationId} - Payment failed {Payment}",
                 correlationId,
-                payment,
-                ex.Message);
+                payment);
 
             throw;
         }
@@ -68,10 +68,10 @@ internal sealed class PaymentService(
         catch(Exception ex)
         {
             logger.LogError(
-                "{CorrelationId} - Payment retrieval faild {PaymentId}, {ErrorMessage}",
+                ex,
+                "{CorrelationId} - Payment retrieval failed {PaymentId}",
                 correlationId,
-                paymentId,
-                ex.Message);
+                paymentId);
 
             throw;
         }

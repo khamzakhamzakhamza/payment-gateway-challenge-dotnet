@@ -85,7 +85,7 @@ The application is structured into separate layers:
 
 - A simple single-service design was chosen to keep the solution focused, understandable, and proportionate to the scope of the challenge
 - The solution intentionally avoids unnecessary infrastructure or distributed patterns beyond what is needed for the challenge scope
-- A strong emphasis is placed on observability, making each call individually traceable through every state change and persisting it in storage with a unique correlation id
+- Observability is provided through logging: each payment creation and retrieval is assigned a unique correlation id, which is included in every log entry for that call (start, bank call completed, persisted, failed), so a single call can be traced through the logs. Only completed payments (`Authorized` or `Declined`) are persisted; the correlation id, the `Pending` status and failed or unknown bank outcomes are not stored
 - Idempotency was considered as part of the design, but it was not implemented because doing so would require introducing an explicit idempotency key or equivalent unique request identifier to the contract, which would extend the task beyond its stated requirements
 
 ### Design
@@ -125,6 +125,21 @@ The API is containerized and can run fully in Docker
 
 ```powershell
 docker-compose up
+```
+
+This starts the bank simulator on `http://localhost:8080` and the API on `http://localhost:8081`.
+
+Swagger UI is available at `http://localhost:8081/swagger`.
+
+The bank simulator decides the result by the last digit of the card number:
+- odd (1, 3, 5, 7, 9) - `Authorized`
+- even (2, 4, 6, 8) - `Declined`
+- 0 - the simulator returns a 503, which the API returns as a 503
+
+## Running the Tests
+
+```powershell
+dotnet test
 ```
 
 ## API
@@ -172,3 +187,13 @@ Example response:
   "amount": 100
 }
 ```
+### Status codes
+
+| Status | Endpoint | Meaning |
+|--------|----------|---------|
+| 201 Created | `POST /api/payments` | The payment was sent to the bank and is `Authorized` or `Declined`. The `Location` header points to `GET /api/payments/{id}` |
+| 200 OK | `GET /api/payments/{id}` | The payment was found |
+| 400 Bad Request | `POST /api/payments` | The request failed validation and was `Rejected` without calling the bank. The body contains `status` and a per-field `errors` dictionary |
+| 404 Not Found | `GET /api/payments/{id}` | No payment exists with that id |
+| 503 Service Unavailable | `POST /api/payments` | The bank could not be reached, timed out, returned a 5xx, or the circuit breaker is open. The payment is not persisted |
+| 500 Internal Server Error | Any | An unexpected error, including the bank rejecting the request with a 4xx |

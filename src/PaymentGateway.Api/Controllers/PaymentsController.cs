@@ -9,7 +9,9 @@ namespace PaymentGateway.Api.Controllers;
 [ApiController]
 public class PaymentsController(IPaymentService paymentService) : Controller
 {
-    [HttpGet("{id:guid}")]
+    private const string GetPaymentRouteName = "GetPayment";
+
+    [HttpGet("{id:guid}", Name = GetPaymentRouteName)]
     public async Task<ActionResult<GetPaymentResponse?>> GetPaymentAsync(
         Guid id, 
         CancellationToken cancellationToken)
@@ -30,6 +32,9 @@ public class PaymentsController(IPaymentService paymentService) : Controller
 
         await paymentService.CreatePayment(payment, cancellationToken);
 
-        return new OkObjectResult(payment.ToPostPaymentResponse());
+        return CreatedAtRoute(
+            GetPaymentRouteName, 
+            new { id = payment.Id }, 
+            payment.ToPostPaymentResponse());
     }
 }

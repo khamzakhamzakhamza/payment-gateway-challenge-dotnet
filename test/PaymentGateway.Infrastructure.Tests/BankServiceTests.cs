@@ -22,32 +22,25 @@ public class BankServiceTests
     }
 
     [Fact]
-    public async Task MakePayment_WhenBankAuthorizesPayment_SetsAuthorizedStatusAndAuthorizationCode()
+    public async Task MakePayment_WhenBankAuthorizesPayment_SetsAuthorizedStatus()
     {
         // Arrange
         var payment = new PaymentAggregateBuilder()
             .SetStatus(PaymentStatus.Pending)
             .Build();
 
-        var expectedAuthorizationCode = Guid.NewGuid();
-
         _bankClient.PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
-            .Returns(new BankPaymentResponse
-            {
-                Authorized = true,
-                AuthorizationCode = expectedAuthorizationCode.ToString()
-            });
+            .Returns(new BankPaymentResponse { Authorized = true });
 
         // Act
         await _bankService.MakePayment(payment, CancellationToken.None);
 
         // Assert
         Assert.Equal(PaymentStatus.Authorized, payment.Status);
-        Assert.Equal(expectedAuthorizationCode, payment.AuthorizationCode);
     }
 
     [Fact]
-    public async Task MakePayment_WhenBankDeclinesPayment_SetsDeclinedStatusAndNullAuthorizationCode()
+    public async Task MakePayment_WhenBankDeclinesPayment_SetsDeclinedStatus()
     {
         // Arrange
         var payment = new PaymentAggregateBuilder()
@@ -55,18 +48,13 @@ public class BankServiceTests
             .Build();
 
         _bankClient.PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
-            .Returns(new BankPaymentResponse
-            {
-                Authorized = false,
-                AuthorizationCode = string.Empty
-            });
+            .Returns(new BankPaymentResponse { Authorized = false });
 
         // Act
         await _bankService.MakePayment(payment, CancellationToken.None);
 
         // Assert
         Assert.Equal(PaymentStatus.Declined, payment.Status);
-        Assert.Null(payment.AuthorizationCode);
     }
 
     [Fact]
@@ -79,11 +67,7 @@ public class BankServiceTests
             .Build();
 
         _bankClient.PostPayment(Arg.Any<BankPaymentRequest>(), Arg.Any<CancellationToken>())
-            .Returns(new BankPaymentResponse
-            {
-                Authorized = true,
-                AuthorizationCode = Guid.NewGuid().ToString()
-            });
+            .Returns(new BankPaymentResponse { Authorized = true });
 
         // Act
         await _bankService.MakePayment(payment, CancellationToken.None);

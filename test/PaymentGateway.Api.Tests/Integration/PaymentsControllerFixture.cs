@@ -6,7 +6,7 @@ using NSubstitute;
 using NSubstitute.ClearExtensions;
 
 using PaymentGateway.Api.Controllers;
-using PaymentGateway.Core;
+using PaymentGateway.Infrastructure.Bank;
 
 namespace PaymentGateway.Api.Tests.Integration;
 
@@ -14,33 +14,25 @@ public sealed class PaymentsControllerFixture : IDisposable
 {
     private readonly WebApplicationFactory<PaymentsController> _factory;
 
-    public IBankService BankService { get; }
-    public IDatabaseService DatabaseService { get; }
+    internal IBankClient BankClient { get; }
     public HttpClient Client { get; }
 
     public PaymentsControllerFixture()
     {
-        BankService = Substitute.For<IBankService>();
-        DatabaseService = Substitute.For<IDatabaseService>();
+        BankClient = Substitute.For<IBankClient>();
 
         _factory = new WebApplicationFactory<PaymentsController>()
             .WithWebHostBuilder(builder =>
                 builder.ConfigureServices(services 
                     => ((ServiceCollection)services)
-                            .RemoveAll<IBankService>()
-                            .RemoveAll<IDatabaseService>()
-                            .AddSingleton(BankService)
-                            .AddSingleton(DatabaseService)
+                            .RemoveAll<IBankClient>()
+                            .AddSingleton(BankClient)
             ));
 
         Client = _factory.CreateClient();
     }
 
-    public void ResetMocks()
-    {
-        BankService.ClearSubstitute(ClearOptions.All);
-        DatabaseService.ClearSubstitute(ClearOptions.All);
-    }
+    public void ResetMocks() => BankClient.ClearSubstitute(ClearOptions.All);
 
     public void Dispose()
     {

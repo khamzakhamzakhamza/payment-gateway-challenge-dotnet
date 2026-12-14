@@ -8,7 +8,7 @@ public class PostPaymentRequestBuilder
         .NextInt64(100_000_000_000_00, 1_000_000_000_000_000_000)
         .ToString();
     private int _expiryMonth = 12;
-    private int _expiryYear = 2026;
+    private int _expiryYear = DateTime.UtcNow.Year + 1;
     private string _currency = "GBP";
     private int _amount = 100;
     private string _cvv = Random.Shared.Next(100, 10_000).ToString();
